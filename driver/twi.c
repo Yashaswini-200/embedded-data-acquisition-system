@@ -1,7 +1,6 @@
 #include "twi.h"
 #include <avr/io.h>
 
-#define F_CPU 16000000UL
 #define SCL_FREQ 100000UL
 
 #define TWI_STATUS (TWSR & 0xF8)
@@ -33,7 +32,7 @@ void TWI_init(void)
     // Prescaler = 1
     TWSR &= ~((1 << TWPS1) | (1 << TWPS0));
 
-    // Configure SCL frequency
+    // SCL = 100 kHz
     TWBR = (uint8_t)((F_CPU / SCL_FREQ - 16UL) / 2UL);
 
     // Enable TWI
@@ -47,20 +46,20 @@ uint8_t TWI_start(void)
     if (!TWI_Wait())
         return 0xFF;
 
-    uint8_t status = TWI_STATUS;
-
-    if (status == START_TRANSMITTED ||
-        status == REP_START_TRANSMITTED)
-        return status;
-
-    return status;
+    return TWI_STATUS;
 }
 
 void TWI_stop(void)
 {
+    uint16_t timeout = TWI_TIMEOUT;
+
     TWCR = (1 << TWINT) | (1 << TWSTO) | (1 << TWEN);
 
-    while (TWCR & (1 << TWSTO));
+    while (TWCR & (1 << TWSTO))
+    {
+        if (--timeout == 0)
+            break;
+    }
 }
 
 uint8_t TWI_write(uint8_t address, uint8_t data)
@@ -81,7 +80,7 @@ uint8_t TWI_write(uint8_t address, uint8_t data)
     if (status != SLA_W_ACK)
         return status;
 
-    // Send data byte
+    // Send data
     TWDR = data;
 
     TWCR = (1 << TWINT) | (1 << TWEN);
